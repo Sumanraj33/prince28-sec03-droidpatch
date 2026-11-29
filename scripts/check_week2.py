@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path.cwd()
-OK, BAD, WARN = "  ok ", "  ✗  ", "  !  "
+OK, BAD, WARN = "  ok ", "  âœ—  ", "  !  "
 LABELS = {"docs", "personal", "off_topic"}
 KEY_SHAPES = r"AIza[0-9A-Za-z_-]{35}|gsk_[0-9A-Za-z]{30,}"  # what real model keys look like
 results: list[tuple[str, bool]] = []
@@ -26,7 +26,7 @@ results: list[tuple[str, bool]] = []
 
 def check(day: str, label: str, passed: bool, hint: str = "", warn_only: bool = False) -> None:
     mark = OK if passed else (WARN if warn_only else BAD)
-    print(f"{mark}{label}" + ("" if passed or not hint else f"\n       → {hint}"))
+    print(f"{mark}{label}" + ("" if passed or not hint else f"\n       â†’ {hint}"))
     if not warn_only:
         results.append((day, passed))
 
@@ -72,7 +72,7 @@ def main() -> int:
         for p in (ROOT / "migrations/versions").glob("*.py")
     )
 
-    print("\nD06 · collecting your corpus  (D06 Build Lab)")
+    print("\nD06 Â· collecting your corpus  (D06 Build Lab)")
     for f in [f"src/{pkg}/ingest/fetch.py", "scripts/fetch.py", "DATASET.md", "docs/CAPACITY.md"]:
         check("D06", f, exists(f), "missing: see the D06 Build Lab")
     downloaded = 0
@@ -88,7 +88,7 @@ def main() -> int:
     raw = [p for p in tracked if p.startswith("data/raw/")]
     check("D06", "data/raw/ is NOT committed", not raw, "git rm -r --cached data/raw")
 
-    print("\nD07 · parsing  (D07 Build Lab)")
+    print("\nD07 Â· parsing  (D07 Build Lab)")
     for f in [
         f"src/{pkg}/ingest/parse.py",
         f"src/{pkg}/ingest/store.py",
@@ -110,7 +110,7 @@ def main() -> int:
         "uv run python scripts/compare_parsers.py",
     )
 
-    print("\nD08 · LLM gateway  (D08 Build Lab)")
+    print("\nD08 Â· LLM gateway  (D08 Build Lab)")
     for f in [f"src/{pkg}/llm/gateway.py", f"src/{pkg}/api/routes/chat.py"]:
         check("D08", f, exists(f), "missing: see the D08 Build Lab")
     prompt = text("prompts/chat_system_v1.md")
@@ -146,7 +146,7 @@ def main() -> int:
         "COPY --chown=app:app prompts ./prompts",
     )
 
-    print("\nD09 · prompts and structured output  (D09 Build Lab)")
+    print("\nD09 Â· prompts and structured output  (D09 Build Lab)")
     versions = sorted(p.name for p in (ROOT / "prompts").glob("classify_v*.md"))
     check(
         "D09",
@@ -192,7 +192,7 @@ def main() -> int:
         "uv run python scripts/compare_prompts.py",
     )
 
-    print("\nD10 · queue and worker  (D10 Build Lab)")
+    print("\nD10 Â· queue and worker  (D10 Build Lab)")
     for f in [f"src/{pkg}/workers/ingest.py", f"src/{pkg}/api/routes/ingest.py"]:
         check("D10", f, exists(f), "missing: see the D10 Build Lab")
     check(
@@ -212,7 +212,9 @@ def main() -> int:
         "uv run python scripts/ingest_report.py, then commit it",
     )
     tags = run(["git", "tag", "--list", "week-2"]).stdout.strip()
-    check("D10", "tag week-2 exists", tags == "week-2", "git tag -a week-2 -m … on main, then push")
+    check(
+        "D10", "tag week-2 exists", tags == "week-2", "git tag -a week-2 -m â€¦ on main, then push"
+    )
 
     print("\nTests")
     tests = run(["uv", "run", "pytest", "tests/unit"])
@@ -227,24 +229,29 @@ def main() -> int:
     url_in_readme = re.search(r"https://[\w.-]+\.onrender\.com", readme)
     if live or url_in_readme:
         base = live or url_in_readme.group(0)
-        print(f"\nLive · {base}  (the first request may take a minute if it was asleep)")
+        print(f"\nLive Â· {base}  (the first request may take a minute if it was asleep)")
         try:
             status, body = call(f"{base}/health")
             version = str(body.get("version"))[:7] if isinstance(body, dict) else "?"
-            check("LIVE", f"/health → {status}, version {version}", status == 200, "Render → Logs")
-            status, body = call(f"{base}/v1/chat", {"message": "Reply with OK.", "stream": False})
+            check(
+                "LIVE", f"/health â†’ {status}, version {version}", status == 200, "Render â†’ Logs"
+            )
+            status, body = call(
+                f"{base}/v1/chat",
+                {"message": "What is an Android Security Bulletin?", "stream": False},
+            )
             who = body.get("provider") if isinstance(body, dict) else None
             check(
                 "LIVE",
-                f"POST /v1/chat → {status}" + (f", answered by {who}" if who else ""),
+                f"POST /v1/chat â†’ {status}" + (f", answered by {who}" if who else ""),
                 status == 200 and bool(who),
-                "503: are GEMINI_API_KEY and GROQ_API_KEY set in Render → Environment?",
+                "503: are GEMINI_API_KEY and GROQ_API_KEY set in Render â†’ Environment?",
             )
             status, body = call(f"{base}/v1/usage")
             calls = body.get("calls", 0) if isinstance(body, dict) else 0
             check(
                 "LIVE",
-                f"/v1/usage → {status}, {calls} model calls this week",
+                f"/v1/usage â†’ {status}, {calls} model calls this week",
                 status == 200 and calls > 0,
                 "no rows: is the llm_calls migration applied to Neon?",
             )
@@ -252,17 +259,17 @@ def main() -> int:
             hint = {
                 202: "DANGER: anyone can start an ingestion. Set ADMIN_TOKEN in Render",
                 200: "DANGER: anyone can start an ingestion. Set ADMIN_TOKEN in Render",
-                403: "set ADMIN_TOKEN in Render → Environment",
+                403: "set ADMIN_TOKEN in Render â†’ Environment",
                 404: "the ingest router is not deployed: did D10's pull request merge?",
-            }.get(status, "Render → Logs")
-            check("LIVE", f"POST /v1/ingest without a token → {status}", status == 401, hint)
+            }.get(status, "Render â†’ Logs")
+            check("LIVE", f"POST /v1/ingest without a token â†’ {status}", status == 401, hint)
             status, body = call(f"{base}/v1/ingest/dead-letter")
             count = body.get("count") if isinstance(body, dict) else "?"
             check(
-                "LIVE", f"/v1/ingest/dead-letter → {status} ({count} items)", status == 200, "D10"
+                "LIVE", f"/v1/ingest/dead-letter â†’ {status} ({count} items)", status == 200, "D10"
             )
         except Exception as error:  # noqa: BLE001 - any failure means "not live"
-            check("LIVE", "the live URL answers", False, f"{error}: open Render → Logs")
+            check("LIVE", "the live URL answers", False, f"{error}: open Render â†’ Logs")
 
     total, passed = len(results), sum(ok for _, ok in results)
     print(f"\n{passed} of {total} checks passed.")
@@ -272,7 +279,7 @@ def main() -> int:
             print(f"Start with {day}: it has {len(missing)} open item(s). Later days build on it.")
             break
     else:
-        print("Week 2 is complete. 🚀")
+        print("Week 2 is complete. ðŸš€")
     return 0 if passed == total else 1
 
 
