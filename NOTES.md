@@ -508,3 +508,79 @@ uff format, and some candidate bulletin dates returned HTTP 404; saving UTF-8 cl
 ### One thing that went wrong today, and how I fixed it
 
 - Hit `ConnectError` on `scripts/ingest.py` before starting `uv run poe dev`, and hit Gemini/Groq `429` limits and open circuits during runs; fixed by starting the API/worker cleanly, stopping extra local workers (`Ctrl+C`) so they don't compete with Render on Neon, and refreshing `docs/INGEST_REPORT.md`.
+
+## D11 · Chunking: two strategies
+
+<!-- chunks:start -->
+| | fixed | structure |
+|---|---|---|
+| Documents | 74 | 74 |
+| Chunks | 471 | 949 |
+| Parents (bigger context) | 0 | 74 |
+| Tokens in all chunks | 176,404 | 152,224 |
+| Smallest | 68 | 24 |
+| 10% are below | 280 | 35 |
+| Median | 398 | 146 |
+| 90% are below | 399 | 333 |
+| Largest | 399 | 705 |
+| Tiny (under 20 tokens) | 0 | 0 |
+| Over the limit | 0 | 35 |
+| Exact duplicates | 314 | 684 |
+| Document with most chunks | Android and Google service mitigations (2%) | Android and Google service mitigations (2%) |
+| of kind `list` | 0 | 35 |
+| of kind `table` | 0 | 130 |
+| of kind `text` | 471 | 784 |
+
+Chunk limit: 400 tokens. Histogram (tokens: chunks):
+
+```
+fixed
+       0-49                                0
+      50-99                                6
+    100-199 ##                             21
+    200-299 ##                             24
+    300-399 ############################## 420
+    400-599                                0
+    600-999                                0
+      1000+                                0
+structure
+       0-49 #############                  147
+      50-99 ###################            210
+    100-199 ############################## 331
+    200-299 ########                       88
+    300-399 #############                  138
+    400-599 ###                            32
+    600-999                                3
+      1000+                                0
+```
+<!-- chunks:end -->
+
+### Chunking Observations (`fixed` vs. `structure`)
+
+* **Size & boundary behavior:** `fixed` chunks cluster tightly near the limit (median **398** tokens, max **399**, 0 over limit) and split mid-sentence, mid-word, or mid-table (`232`, `287`, `444`). `structure` chunks vary more (median **146** tokens, max **705**, **35** over limit) because they keep structural blocks together and track heading paths (`970`, `1090`, `1426`).
+* **Duplicates & corpus quirks:** Both strategies show high exact-duplicate counts (`314` in `fixed`, `684` in `structure`) because Android/Pixel security bulletins repeat boilerplate notes, version tables, and common Q&A sections across monthly releases.
+
+### D11 · My decision
+
+Spot checks (5 per strategy, seed 11). For each: could it answer a question on its own?
+
+| # | Strategy | Document, page | Tokens | Makes sense alone? | Problem (cut table, mid-sentence, no section…) |
+|---|---|---|---|---|---|
+| 1 | structure | Android and Google service mitigations, p. 2 | 87 | Yes | None — keeps heading, intro, and full Mali CVE table together |
+| 2 | structure | Android and Google service mitigations, p. 1 | 109 | Yes | None — keeps heading, severity note, and full Framework CVE table together |
+| 3 | structure | Announcements, p. 3 | 98 | Yes | None — keeps FAQ item 5 and full answer together |
+| 4 | structure | Announcements, p. 2 | 24 | Yes | None — keeps Versions heading and full table intact |
+| 5 | structure | Android and Google service mitigations, p. 4 | 397 | Mostly | Clips bottom of prefix table near 400-token limit, but FAQ 3–4 stay intact |
+| 6 | fixed | Android and Google service mitigations, p. 3 | 397 | No | Starts mid-sentence (`affect Qualcomm...`), mixes table + FAQ, cuts mid-word (`Device m`) |
+| 7 | fixed | Announcements, p. 1 | 397 | No | Starts mid-table without headers (`CVE-2025-27700...`) and cuts off mid-word (`*Referenc`) |
+| 8 | fixed | Android and Google service mitigations, p. 4 | 192 | Mostly | Starts mid-sentence (`for Pixel devices...`), though FAQ 6 and Versions finish cleanly |
+| 9 | fixed | Announcements, p. 2 | 399 | No | Starts mid-table without column headers (`| |---|---|---|---|---|`) |
+| 10 | fixed | Announcements, p. 1 | 399 | No | Starts mid-table without column headers and cuts abbreviation table mid-row (`| ID | I`) |
+
+- The chunk that holds the answer to my question 1 ("What is the difference between the 2024-05-01 and 2024-05-05 security patch levels?"): structure chunk 795 (page 1), fixed chunk 160 (page 1). I would rather show the model structure chunk 795 because it stays aligned with section/block boundaries rather than slicing blindly at a character/token count.
+- I chose the structure strategy because it keeps tables, headings, and section context intact (median 146 tokens, 0 tiny chunks under 20 tokens, and 35 intentional whole-table/block chunks over 400 tokens), whereas fixed chunking had 4 out of 5 spot checks start mid-table or mid-sentence or cut off mid-word.
+- Chunk size: 400 tokens, because it matches the default `CHUNK_TOKENS` limit and keeps typical paragraphs and medium vulnerability sections together without over-fragmenting.
+
+### One thing that went wrong today, and how I fixed it
+
+A brief DNS lookup error (`socket.gaierror: [Errno 11001] getaddrinfo failed`) occurred when running a `chunk_stats.py` spot-check command; re-running the command after the transient network hiccup succeeded cleanly.

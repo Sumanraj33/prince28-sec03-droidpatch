@@ -1,4 +1,4 @@
-"""One job = one document: get the file, parse it, extract its record, store everything.
+"""One job = one document: get the file, parse it, extract its record, cut it into chunks.
 
 A job can run twice (the worker died, or a retry). That is safe, because every step first
 checks what is already in the database: a document is identified by its content hash.
@@ -17,7 +17,9 @@ from arq import Retry
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from droidpatch.db.chunks import ChunkRepository
 from droidpatch.db.models import Document, IngestItem
+from droidpatch.ingest.chunk import chunk_pages
 from droidpatch.ingest.fetch import RETRYABLE, HostGate, Robots, Source, fetch_one
 from droidpatch.ingest.parse import ParseError, parse_file
 from droidpatch.ingest.store import document_id, save_document, save_failure
@@ -128,6 +130,7 @@ async def process(ctx: dict, session: AsyncSession, item: IngestItem) -> tuple[s
     pages = int(document.metadata_.get("pages", 0))
     task = ctx.get("extract")  # None when there is no extract prompt or no model key
     note = document.metadata_.get("extract") or {}
+    chunks, problem = ChunkRepository(session), ""
     if task and (note.get("prompt") != task["version"] or "error" in note):
         await ctx["pace"].wait()
         text = await document_text(session, document, task["chars"])
@@ -135,9 +138,23 @@ async def process(ctx: dict, session: AsyncSession, item: IngestItem) -> tuple[s
             ctx["gateway"], task["schema"], task["prompt"], task["version"], document.title, text
         )
         await save(session, document, result, task["version"])
-        if result.record is None:
-            raise Permanent(f"extract: {result.errors[-1][:200]}")
+        if result.record is None:  # no record, but the text is still worth searching: go on
+            problem = f"extract: {result.errors[-1][:200]}"
+        else:
+            await chunks.refresh_metadata(document)  # chunks carry a copy of the record
         status = "done"
+    settings = ctx["settings"]
+    if not await chunks.exists(document.id, settings.chunk_strategy):
+        pieces = chunk_pages(
+            await chunks.pages(document.id),
+            settings.chunk_strategy,
+            settings.chunk_tokens,
+            settings.chunk_overlap,
+        )
+        await chunks.replace(document, settings.chunk_strategy, pieces)
+        status = "done"
+    if problem:
+        raise Permanent(problem)
     return status, pages
 
 
