@@ -514,10 +514,10 @@ uff format, and some candidate bulletin dates returned HTTP 404; saving UTF-8 cl
 <!-- chunks:start -->
 | | fixed | structure |
 |---|---|---|
-| Documents | 74 | 74 |
-| Chunks | 471 | 949 |
-| Parents (bigger context) | 0 | 74 |
-| Tokens in all chunks | 176,404 | 152,224 |
+| Documents | 74 | 75 |
+| Chunks | 471 | 966 |
+| Parents (bigger context) | 0 | 75 |
+| Tokens in all chunks | 176,404 | 154,974 |
 | Smallest | 68 | 24 |
 | 10% are below | 280 | 35 |
 | Median | 398 | 146 |
@@ -525,11 +525,11 @@ uff format, and some candidate bulletin dates returned HTTP 404; saving UTF-8 cl
 | Largest | 399 | 705 |
 | Tiny (under 20 tokens) | 0 | 0 |
 | Over the limit | 0 | 35 |
-| Exact duplicates | 314 | 684 |
-| Document with most chunks | Android and Google service mitigations (2%) | Android and Google service mitigations (2%) |
+| Exact duplicates | 314 | 701 |
+| Document with most chunks | Android and Google service mitigations (2%) | Android and Google service mitigations (1%) |
 | of kind `list` | 0 | 35 |
-| of kind `table` | 0 | 130 |
-| of kind `text` | 471 | 784 |
+| of kind `table` | 0 | 131 |
+| of kind `text` | 471 | 800 |
 
 Chunk limit: 400 tokens. Histogram (tokens: chunks):
 
@@ -544,11 +544,11 @@ fixed
     600-999                                0
       1000+                                0
 structure
-       0-49 #############                  147
-      50-99 ###################            210
-    100-199 ############################## 331
-    200-299 ########                       88
-    300-399 #############                  138
+       0-49 #############                  149
+      50-99 ###################            213
+    100-199 ############################## 339
+    200-299 ########                       89
+    300-399 ############                   141
     400-599 ###                            32
     600-999                                3
       1000+                                0
@@ -584,3 +584,10 @@ Spot checks (5 per strategy, seed 11). For each: could it answer a question on i
 ### One thing that went wrong today, and how I fixed it
 
 A brief DNS lookup error (`socket.gaierror: [Errno 11001] getaddrinfo failed`) occurred when running a `chunk_stats.py` spot-check command; re-running the command after the transient network hiccup succeeded cleanly.
+
+### D11 · Stretch tasks
+
+- **Third size (`--tokens 250`):** Rebuilding `structure` at 250 tokens increased total chunks from 966 to 1,109 (and parents from 75 to 143), while the median barely moved (146 -> 147 tokens) and the 90th percentile dropped from 333 to 243 tokens. Against `chunk_stats.py`'s 400-token limit, "Over the limit" dropped from 35 to 3 (the 600-999 token blocks that exceed 3x the smaller cap and get row-split/kept), and I rebuilt back to 400 tokens so tomorrow's embeddings match the 400-token baseline.
+- **The worst document:** `Android and Google service mitigations` has the highest share in the corpus (~1% of `structure` chunks). Keep it in the corpus because it documents Android/Google service mitigations and patch levels relevant to MDM security queries, whereas purely unrequested boilerplate/release notes with no question value would be candidates to drop.
+- **A table question:** In `structure` chunks, CVE and reference tables stay intact with their markdown header and separator rows (`| CVE | ... |` and `|---|---|`) attached to their rows. In `fixed` chunks, cutting by token window frequently drops the header row (starting mid-table or with `| |---|---|---|---|---|`) or splits a row mid-cell.
+- **Semantic chunking, on paper:** Embedding every sentence to detect meaning shifts adds per-sentence/per-page embedding cost and latency during chunking, whereas structure + token chunking runs fast locally/in the worker today and tomorrow's embedding step embeds the final chunks directly.
