@@ -6,11 +6,11 @@ import pytest
 from arq import Retry
 from pydantic import BaseModel
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from droidpatch.config import Settings
 from droidpatch.db.ingest_jobs import IngestRepository
-from droidpatch.db.models import Document, IngestItem, IngestJob, ParseFailure
+from droidpatch.db.models import Chunk, Document, IngestItem, IngestJob, ParseFailure
+from droidpatch.db.session import make_engine, make_sessionmaker
 from droidpatch.llm.gateway import FakeLLM, LLMError, LLMGateway
 from droidpatch.workers.ingest import Pace, ingest_document
 
@@ -30,9 +30,8 @@ async def no_sleep(seconds: float) -> None:
 async def world(database_url, tmp_path):
     """A clean database, three files on disk, and everything a job finds in its ctx."""
     settings = Settings(app_env="ci", database_url=database_url, _env_file=None)
-    url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    engine = create_async_engine(url, pool_pre_ping=True)
-    sessionmaker = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    engine = make_engine(settings)
+    sessionmaker = make_sessionmaker(engine)
     async with sessionmaker() as session:
         for table in (Document, ParseFailure, IngestJob):
             await session.execute(table.__table__.delete())
@@ -152,3 +151,21 @@ async def test_a_document_that_keeps_killing_the_worker_is_given_up(world):
     assert await ingest_document(ctx, item_id) == "failed"
     assert "never finished" in (await world["item"](item_id)).error
     assert await world["count"](Document) == 0  # it was not touched a fourth time
+
+
+async def test_the_job_cuts_chunks_even_when_extraction_fails_and_updates_them_later(world):
+    ctx, llm = world["ctx"], world["llm"]
+    _, (first,) = await world["queue"](world["record"]("fees.md"))
+    llm.script = ["not json"] * 3  # the model never produces a valid record
+    assert await ingest_document(ctx, first) == "failed"
+    assert (await world["item"](first)).error.startswith("extract: ")
+    chunks = await world["count"](Chunk)
+    assert chunks >= 1  # no record, but the text can still be searched
+
+    _, (again,) = await world["queue"](world["record"]("fees.md"))
+    llm.script = [GOOD]  # a later run succeeds: the chunks copy the new record, none is added
+    assert await ingest_document(ctx, again) == "done"
+    async with ctx["sessionmaker"]() as session:
+        chunk = await session.scalar(select(Chunk))
+    assert chunk.metadata_["kind"] == "circular" and chunk.page_no == 1
+    assert await world["count"](Chunk) == chunks
