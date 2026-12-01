@@ -8,3 +8,4 @@
 {"q": "What records should be kept when a new CVE is discovered in the fleet?", "expect": [{"doc": "bulletin"}]}
 {"q": "Which fields are required to compare bulletin dates across manufacturers without guessing?", "expect": [{"doc": "bulletin"}]}
 {"q": "How should a patch-level lookup explain a false positive to a logistics administrator?", "expect": [{"doc": "bulletin"}]}
+{"q": "2024-05-01 மற்றும் 2024-05-05 பாதுகாப்பு இணைப்பு நிலைகளுக்கு இடையே உள்ள வேறுபாடு என்ன?", "expect": [{"doc": "2024-05-01", "page": 3}]}

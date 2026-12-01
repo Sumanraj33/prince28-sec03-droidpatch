@@ -132,7 +132,9 @@ async def test_token_pace_spreads_batches_over_the_minute():
     assert waits == [5.0, 5.0]
 
 
-def test_without_a_key_there_is_no_embedder():
+def test_without_a_key_there_is_no_embedder(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("EMBED_API_KEY", raising=False)
     settings = Settings(app_env="ci", database_url="postgresql://x/y", _env_file=None)
     assert build_embedder(settings) is None
     keyed = settings.model_copy(update={"gemini_api_key": "k"})
