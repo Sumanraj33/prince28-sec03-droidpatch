@@ -10,9 +10,10 @@ import logging
 from arq.worker import Worker
 
 from droidpatch.config import Settings, get_settings
-from droidpatch.db.database import SessionLocal, engine
 from droidpatch.db.ingest_jobs import IngestRepository
 from droidpatch.db.llm_calls import make_recorder
+from droidpatch.db.session import make_engine, make_sessionmaker
+from droidpatch.ingest.embed import TokenPace, build_embedder
 from droidpatch.ingest.fetch import make_client
 from droidpatch.llm.doc_meta import DocMeta
 from droidpatch.llm.gateway import build_gateway
@@ -27,13 +28,18 @@ logger = logging.getLogger("droidpatch.worker")
 async def startup(ctx: dict) -> None:
     settings: Settings = ctx["settings"]
     if not ctx.get("embedded"):  # inside the API, logging is already set up
-        setup_logging(settings)
+        setup_logging(settings.log_level)
         logging.getLogger("arq").handlers.clear()  # one log format: ours
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per download is too much
-    ctx["engine"], ctx["sessionmaker"] = engine, SessionLocal
+    engine = make_engine(settings)
+    ctx["engine"], ctx["sessionmaker"] = engine, make_sessionmaker(engine)
     ctx["gateway"] = build_gateway(settings, make_recorder(ctx["sessionmaker"]))
     ctx["http"] = make_client(2)
     ctx["pace"] = Pace(settings.ingest_rpm)
+    ctx["embedder"] = build_embedder(settings)  # None without a key
+    ctx["embed_pace"] = TokenPace(settings.embed_tpm)
+    if ctx["embedder"] is None:
+        logger.warning("no embedding key: documents are chunked, not embedded")
     ctx["extract"] = None
     if ctx["gateway"].providers:
         try:
@@ -56,6 +62,8 @@ async def startup(ctx: dict) -> None:
 
 async def shutdown(ctx: dict) -> None:
     await ctx["http"].aclose()
+    if hasattr(ctx.get("embedder"), "aclose"):
+        await ctx["embedder"].aclose()
     await ctx["engine"].dispose()
 
 

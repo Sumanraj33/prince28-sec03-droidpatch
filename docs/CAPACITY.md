@@ -37,3 +37,28 @@ Assumptions: 4 characters per token, 400-token chunks, 768-dimension embeddings 
 2. Do the vectors and text fit in my free Postgres? Yes — vector and text storage for 120 bulletins is modest and fits inside free-tier PostgreSQL limits.
 3. Which number above am I least sure about, and how will I measure it better? Token count per page (`chars / 4`) is a rough heuristic; on Day 8 I will count real tokenizer tokens on parsed bulletin text.
 4. What changes if the corpus grows 10 times? Vector storage, chunk count, and one-time embedding cost scale linearly by 10x, requiring batched ingestion and storage monitoring.
+
+## Vectors (Day 12)
+
+<!-- vectors:start -->
+Measured today: 966 chunks from 75 files = 12.9 chunks per file, 154,974 tokens.
+
+| | Today | Full target (120 files) |
+|---|---|---|
+| Chunks | 966 | 1,546 |
+| Vectors at 768 numbers | 3.0 MB | 4.7 MB |
+| The same at 3072 numbers | 11.9 MB | 19.0 MB |
+| The same at 256 numbers | 1.0 MB | 1.6 MB |
+| Embedding everything once, list price | Rs 2.21 | Rs 3.53 |
+
+Rule: memory = chunks x numbers per vector x 4 bytes. Allow the same again for the index.
+For 1,000,000 chunks at 768 numbers: 3.1 GB of vectors.
+<!-- vectors:end -->
+
+### Day 6 Estimate vs. Day 12 Measured (120 Files)
+
+| Metric (120 files) | Day 6 Estimate | Day 12 Measured |
+|---|---|---|
+| Chunks | 1,070 | 1,546 |
+| Vectors at 768 numbers | 3 MB | 4.7 MB |
+| Embedding everything once | Rs 6 ($0.06) | Rs 3.53 |
