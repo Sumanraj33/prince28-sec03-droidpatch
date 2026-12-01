@@ -1,0 +1,10 @@
+{"q": "What is the difference between the 2024-05-01 and 2024-05-05 security patch levels?", "expect": [{"doc": "bulletin/2024-05-01"}]}
+{"q": "Which Critical vulnerabilities in the System component were fixed in the March 2025 bulletin?", "expect": [{"doc": "bulletin/2025-03-01"}]}
+{"q": "What vulnerability types (RCE, EoP, ID, DoS) appear in the Framework section of the latest bulletin?", "expect": [{"doc": "bulletin/2025-05-01"}]}
+{"q": "Our drivers' phones are on patch level 2024-11-01 with MediaTek chipsets. Which Critical issues fixed after that are they exposed to?", "expect": [{"doc": "bulletin/2024-11-01"}]}
+{"q": "Compare the number of Critical CVEs in Qualcomm components in the January and May 2025 bulletins.", "expect": [{"doc": "bulletin/2025-01-01"}, {"doc": "bulletin/2025-05-01"}]}
+{"q": "Which of our 500 phones installed the latest update today?", "expect": []}
+{"q": "TODO: question 7 from docs/QUESTIONS.md", "expect": [{"doc": "TODO"}]}
+{"q": "TODO: question 8 from docs/QUESTIONS.md", "expect": [{"doc": "TODO"}]}
+{"q": "TODO: question 9 from docs/QUESTIONS.md", "expect": [{"doc": "TODO"}]}
+{"q": "TODO: question 10 from docs/QUESTIONS.md", "expect": [{"doc": "TODO"}]}
