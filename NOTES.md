@@ -591,3 +591,14 @@ A brief DNS lookup error (`socket.gaierror: [Errno 11001] getaddrinfo failed`) o
 - **The worst document:** `Android and Google service mitigations` has the highest share in the corpus (~1% of `structure` chunks). Keep it in the corpus because it documents Android/Google service mitigations and patch levels relevant to MDM security queries, whereas purely unrequested boilerplate/release notes with no question value would be candidates to drop.
 - **A table question:** In `structure` chunks, CVE and reference tables stay intact with their markdown header and separator rows (`| CVE | ... |` and `|---|---|`) attached to their rows. In `fixed` chunks, cutting by token window frequently drops the header row (starting mid-table or with `| |---|---|---|---|---|`) or splits a row mid-cell.
 - **Semantic chunking, on paper:** Embedding every sentence to detect meaning shifts adds per-sentence/per-page embedding cost and latency during chunking, whereas structure + token chunking runs fast locally/in the worker today and tomorrow's embedding step embeds the final chunks directly.
+
+### D12 · Embeddings
+
+- First full run: 966 chunk texts, gemini-embedding-001 @ 768 cached in embedding_cache. Re-run check: 0 chunk(s) embedded now (cache hit).
+- I chose [model] at [dims] numbers because [reason] (hit@5 [score] against [score]).
+- A question both models got wrong: "[question]". Why (the chunk, the question, or the model?): [reason]
+- Best score of my unanswerable question 6: [score] . Lowest best score of an answerable one: [score]
+
+### One thing that went wrong today, and how I fixed it
+
+- Running compare_embeddings.py against gemini-embedding-2 and gemini-embedding-001@256 hit HTTP 429 quota limits; already-cached gemini-embedding-001 @ 768 vectors were preserved, and I will re-run the comparison after the quota window resets.
