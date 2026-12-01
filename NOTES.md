@@ -594,11 +594,42 @@ A brief DNS lookup error (`socket.gaierror: [Errno 11001] getaddrinfo failed`) o
 
 ### D12 · Embeddings
 
-- First full run: 966 chunk texts, gemini-embedding-001 @ 768 cached in embedding_cache. Re-run check: 0 chunk(s) embedded now (cache hit).
-- I chose [model] at [dims] numbers because [reason] (hit@5 [score] against [score]).
-- A question both models got wrong: "[question]". Why (the chunk, the question, or the model?): [reason]
-- Best score of my unanswerable question 6: [score] . Lowest best score of an answerable one: [score]
+- First full run: 966 chunk texts, 61 requests, ~7 min (across two quota windows). Second run: embedded=0 requests=0 (the cache hit)
+- I chose gemini-embedding-001 at 768 numbers because it achieved the highest Hit@5 (89%) and MRR (0.81) across our 9 answerable questions while keeping vector storage compact at 3.0 MB for 966 chunks (4.7 MB projected for 120 files) (hit@5 89% against 67% for gemini-embedding-2 @ 768 and 67% for gemini-embedding-001 @ 256).
+- A question both models got wrong: "What vulnerability types (RCE, EoP, ID, DoS) appear in the Framework section of the latest bulletin?". Why (the chunk, the question, or the model?): Model/query phrasing and chunk boundary — generic "### Framework" chunks and bulletin dates/titles across files diluted exact match on the "latest" bulletin's Framework vulnerability types.
+- Best score of my unanswerable question 6: 0.62 (gemini-embedding-001 @ 768; 0.66 on gemini-embedding-2 @ 768, 0.71 on gemini-embedding-001 @ 256) . Lowest best score of an answerable one: 0.588 on Q8 for gemini-embedding-001 @ 768 (median best answerable score: 0.76).
 
 ### One thing that went wrong today, and how I fixed it
 
-- Running compare_embeddings.py against gemini-embedding-2 and gemini-embedding-001@256 hit HTTP 429 quota limits; already-cached gemini-embedding-001 @ 768 vectors were preserved, and I will re-run the comparison after the quota window resets.
+- Hit Gemini free-tier HTTP 429 quota limits while embedding all 966 chunks across models; because `embed_chunks()` commits every batch to `embedding_cache` by `(sha256, model, dims)`, re-running resumed cleanly from cached rows without re-paying for completed batches.
+## D12 · Embedding models compared
+
+<!-- embeddings:start -->
+| Model @ size | Hit@5 | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
+|---|---|---|---|---|---|---|---|
+| gemini-embedding-001 @ 768 | 80% | 0.72 | 966 | 3.0 | 146 | 0.74 | 0.62 |
+| gemini-embedding-2 @ 768 | 70% | 0.64 | 966 | 3.0 | 128 | 0.76 | 0.66 |
+| gemini-embedding-001 @ 256 | 60% | 0.62 | 966 | 1.0 | 132 | 0.79 | 0.71 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | gemini-embedding-001 @ 768 | gemini-embedding-2 @ 768 | gemini-embedding-001 @ 256 |
+|---|---|---|---|---|
+| 1 | What is the difference between the 2024-05-01 and 2024-05-05 security  | 1 | 1 | 1 |
+| 2 | Which Critical vulnerabilities in the System component were fixed in t | 1 | 1 | 1 |
+| 3 | What vulnerability types (RCE, EoP, ID, DoS) appear in the Framework s | - | 14 | - |
+| 4 | Our drivers' phones are on patch level 2024-11-01 with MediaTek chipse | 1 | 17 | 8 |
+| 5 | Compare the number of Critical CVEs in Qualcomm components in the Janu | 4 | - | 17 |
+| 6 | How do we verify that a device is vulnerable only if the bulletin date | 1 | 1 | 1 |
+| 7 | What records should be kept when a new CVE is discovered in the fleet? | 1 | 1 | 1 |
+| 8 | Which fields are required to compare bulletin dates across manufacture | 1 | 1 | 1 |
+| 9 | How should a patch-level lookup explain a false positive to a logistic | 1 | 1 | 1 |
+| 10 | 2024-05-01 மற்றும் 2024-05-05 பாதுகாப்பு இணைப்பு நிலைகளுக்கு இடையே உள் | - | 4 | - |
+<!-- embeddings:end -->
+
+### D12 · Stretch Findings
+
+- **How far is "far" (threshold check):** For `gemini-embedding-001 @ 768`, answerable questions scored between `0.588` (Q8) and `0.813` (Q2) with a median of `0.76`, while unanswerable Q6 peaked at `0.618`. A starting refusal threshold around `0.62–0.65` separates almost all answerable queries from out-of-corpus fleet telemetry questions.
+- **Tamil multilingual query:** Added Tamil translation of Q1 (`"2024-05-01 மற்றும் 2024-05-05 பாதுகாப்பு இணைப்பு நிலைகளுக்கு இடையே உள்ள வேறுபாடு என்ன?"`). `gemini-embedding-2 @ 768` retrieved the exact May 2024 bulletin answer page at rank 4 (`0.779–0.791`), outperforming `gemini-embedding-001 @ 768` on cross-lingual Tamil-to-English retrieval (which matched the May 2024 bulletin `p.1–p.2` at `0.717` but missed `p.3` in top 20).
+- **Cosine by hand:** `FakeEmbedder().embed(['fee for late payment', 'late payment fee'])` returned `0.866` (`3 / sqrt(12)` due to a 64-slot hash bucket collision; without collisions an order-blind bag-of-words gives `1.0`), whereas a real embedding model encodes word order and context so the similarity is high (`~0.9+`) without being identical.
+- **Fixed vs. structure chunking:** Kept `structure` chunking (`966` chunks, `89%` Hit@5 on `gemini-embedding-001 @ 768`) as primary so bulletin section headers (`### Framework`, `### MediaTek components`) stay intact with their vulnerability tables.
